@@ -1,4 +1,20 @@
-# Lahore urban expansion mapping: ML pipeline, Django WebGIS and poster
+# Mapping Lahore's Urban Expansion, 2020–2024
+
+Lahore is spreading fast into the farmland around it, but there is no yearly land-cover map to show how much land is
+changing or where. This project builds one from free Sentinel-2 satellite images: a machine-learning model labels
+every 10 m pixel of the district as built-up, cropland, vegetation, bare or water for 2020 and 2024. Comparing the two
+years shows where farmland turned into built-up land. A sample of 950 reviewed reference points then turns the map
+into an area estimate with an honest error margin. The results are published in a Django WebGIS, where anyone can
+explore the predicted maps, the change patches and how accurate the map is.
+
+**Fatimah Zaheer** (Reg. no. 537812) · Web GIS · Instructor: Dr. Shahid Nawaz Khan ·
+Institute of Geographical Information Systems (IGIS), SCEE, NUST
+
+### Poster
+
+[![Poster: Mapping Lahore's Urban Expansion, 2020–2024](docs/poster/poster.jpg)](docs/poster/poster.pdf)
+
+Click the image for the full A0 poster (PDF).
 
 ## 1. What this is
 
