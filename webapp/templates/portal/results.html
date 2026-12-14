@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Results</h1>
+
+<h2>Cropland to built-up, by work zone</h2>
+<p class="muted">A spatial join computed in PostGIS: the zones and the patches share no key, so location is the join. Areas use UTM 43N.</p>
+<table>
+  <tr><th>Zone</th><th>Patches</th><th>Changed, km²</th><th>Zone area, km²</th><th>Share</th></tr>
+  {% for z in zones %}
+    <tr><td>{{ z.name }}</td><td>{{ z.patches }}</td><td>{{ z.changed_km2|floatformat:3 }}</td><td>{{ z.zone_km2|floatformat:1 }}</td><td>{% widthratio z.changed_share 1 100 %}%</td></tr>
+  {% empty %}
+    <tr><td colspan="5" class="muted">No work zones yet.</td></tr>
+  {% endfor %}
+</table>
+<p class="muted">These are mapped (pixel-count) areas. The reported estimate with a confidence interval comes from the reference points.</p>
+
+<h2>Model scores</h2>
+{% if metrics %}
+  {% if metrics.models %}
+  <table>
+    <tr><th>Model</th><th>Spatial CV macro-F1</th><th>Test macro-F1</th><th>Test accuracy</th></tr>
+    {% for m in metrics.models %}
+      <tr><td>{{ m.name }}</td><td>{{ m.cv_macro_f1_mean|floatformat:3 }} ± {{ m.cv_macro_f1_std|floatformat:3 }}</td><td>{{ m.test_macro_f1|floatformat:3 }}</td><td>{{ m.test_overall_accuracy|floatformat:3 }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <pre class="card mono">{{ metrics|pprint }}</pre>
+  {% endif %}
+{% else %}
+  <p class="card muted">metrics.json is not in the results folder yet. The training pipeline writes it.</p>
+{% endif %}
+{% endblock %}

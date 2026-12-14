@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{% url 'portal:review_list' %}">← All points</a></p>
+<h1>{{ point.sample_id }}</h1>
+<p class="muted">Stratum {{ point.stratum }} · map class 2020: <b>{{ point.get_map_class_2020_display|default:"–" }}</b> · map class 2024: <b>{{ point.get_map_class_2024_display|default:"–" }}</b></p>
+<p><b>{{ cmp.summary }}</b></p>
+<table>
+  <tr><th>Year</th><th>Map predicted</th>{% for n in cmp.names %}<th>{{ n }}</th>{% endfor %}<th>Agreement</th></tr>
+  {% for y in cmp.years %}
+    <tr>
+      <td>{{ y.year }}</td><td>{{ y.map }}</td>
+      {% for c in y.cells %}<td>{% if c.label %}<span class="tag{% if c.differs %} warn{% endif %}">{{ c.label }}</span> <span class="muted">{{ c.confidence }}</span>{% if c.differs %} <span class="muted">differs from map</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>{% endfor %}
+      <td>{% if y.interp_disagree %}<span class="tag warn">interpreters disagree</span>{% elif not y.codes %}<span class="muted">no labels</span>{% else %}<span class="tag ok">interpreters agree</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+</table>
+<p class="muted">Transition (2020 → 2024):
+  {% for who, t in cmp.transitions %}<b>{{ who }}</b> {{ t }}{% if not forloop.last %} · {% endif %}{% endfor %}
+</p>
+<h2>Imagery</h2>
+{% if chip_exists %}
+  <img src="{% url 'portal:review_chip' point.pk %}" alt="Imagery chip for {{ point.sample_id }}" style="max-width:100%">
+  <p class="muted" style="font-size:.85rem">Left: 2020 (Wayback, {{ chip_dates.2020 }}) · Right: 2024 (Wayback, {{ chip_dates.2024 }}) · yellow square = the 10 m pixel</p>
+{% else %}
+  <p class="muted">No imagery chip for this point.</p>
+{% endif %}
+<div id="label-map" class="map small" data-lat="{{ point.geom.y|stringformat:'.6f' }}" data-lon="{{ point.geom.x|stringformat:'.6f' }}"></div>
+<p class="muted" style="font-size:.85rem">Esri World Imagery (current imagery, not dated to 2020 or 2024). Red square: the 10 m pixel.</p>
+<h2>Labels</h2>
+<table>
+  <tr><th>Year</th><th>Interpreter</th><th>Class</th><th>Imagery</th><th>Confidence</th><th>Comment</th></tr>
+  {% for l in labels %}
+    <tr><td>{{ l.year }}</td><td>{{ l.interpreter.username }}</td><td>{{ l.get_reference_class_display }}</td><td>{{ l.get_imagery_source_display }}{% if l.imagery_date %}, {{ l.imagery_date }}{% endif %}</td><td>{{ l.confidence }}</td><td>{{ l.comment }}</td></tr>
+  {% empty %}
+    <tr><td colspan="6" class="muted">No labels yet.</td></tr>
+  {% endfor %}
+</table>
+<div class="card" style="margin-top:1rem">
+  <h2>Resolve</h2>
+  {% if point.resolved_at %}<p class="muted">Resolved by {{ point.resolved_by }} on {{ point.resolved_at }}. Saving again overwrites it, with a new audit entry.</p>{% endif %}
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save final classes</button></form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const el = document.getElementById("label-map");
+  const lat = Number(el.dataset.lat), lon = Number(el.dataset.lon);
+  const map = L.map(el).setView([lat, lon], 18);
+  const bases = LULC.baseLayers();
+  bases["Esri World Imagery"].addTo(map);
+  L.control.layers(bases).addTo(map);
+  const dLat = 5 / 111320, dLon = 5 / (111320 * Math.cos((lat * Math.PI) / 180));
+  L.rectangle([[lat - dLat, lon - dLon], [lat + dLat, lon + dLon]], { color: "#e31a1c", weight: 2, fill: false }).addTo(map);
+</script>
+{% endblock %}

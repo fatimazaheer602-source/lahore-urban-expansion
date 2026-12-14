@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load static %}
+{% block content %}
+<h1>Review reference points</h1>
+<p class="muted">Points where interpreters disagree come first. Resolving a point records the final class and your reason in the audit log.</p>
+
+<form method="get" class="card">
+  <div class="controls">
+    <label>Status <select name="status">{% for v, l in status_choices %}<option value="{{ v }}"{% if f.status == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Interpreter <select name="interpreter"><option value="">Any</option>{% for u in interpreters %}<option value="{{ u }}"{% if f.interpreter == u %} selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
+    <label>Confidence <select name="confidence">{% for v, l in confidence_choices %}<option value="{{ v }}"{% if f.confidence == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Stratum <select name="stratum"><option value="">Any</option>{% for s in strata %}<option value="{{ s }}"{% if f.stratum == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label>Matches map <select name="matches">{% for v, l in match_choices %}<option value="{{ v }}"{% if f.matches == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Class 2020 <select name="class_2020"><option value="">Any</option>{% for v, l in classes %}<option value="{{ v }}"{% if f.class_2020 == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Class 2024 <select name="class_2024"><option value="">Any</option>{% for v, l in classes %}<option value="{{ v }}"{% if f.class_2024 == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    {% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <button type="submit" class="small">Filter</button>
+    <a href="{% url 'portal:review_list' %}">Clear</a>
+  </div>
+</form>
+
+<p class="muted">Showing {{ rows|length }} of {{ total }}.</p>
+
+<form method="post" action="{% url 'portal:review_bulk_approve' %}">
+  {% csrf_token %}
+  <input type="hidden" name="query" value="{{ query }}">
+  <p>
+    <label for="bulk-reason">Reason (optional)</label>
+    <input type="text" id="bulk-reason" name="reason" placeholder="{{ default_reason }}">
+  </p>
+  <p><button type="submit">Approve selected</button> <span class="muted">Only unresolved points whose interpreters agree in both years are approved; others are skipped.</span></p>
+  <table>
+    <tr>
+      <th><input type="checkbox" id="select-all" aria-label="Select all shown"></th>
+      <th><a href="{{ sort_links.sample.url }}">Sample {{ sort_links.sample.mark }}</a></th>
+      <th><a href="{{ sort_links.stratum.url }}">Stratum {{ sort_links.stratum.mark }}</a></th>
+      <th><a href="{{ sort_links.interpreter.url }}">Interpreter(s) {{ sort_links.interpreter.mark }}</a></th>
+      <th>Label 2020</th><th>Label 2024</th>
+      <th><a href="{{ sort_links.confidence.url }}">Lowest confidence {{ sort_links.confidence.mark }}</a></th>
+      <th>Map 2020</th><th>Map 2024</th><th>Matches map?</th>
+      <th><a href="{{ sort_links.status.url }}">Status {{ sort_links.status.mark }}</a></th>
+    </tr>
+    {% for r in rows %}
+    <tr>
+      <td><input type="checkbox" name="points" value="{{ r.point.pk }}"{% if not r.approvable %} disabled{% endif %} aria-label="Select {{ r.point.sample_id }}"></td>
+      <td class="mono"><a href="{% url 'portal:review_point' r.point.pk %}">{{ r.point.sample_id }}</a></td>
+      <td>{{ r.point.stratum }}</td>
+      <td>{{ r.interpreters|join:", "|default:"-" }}</td>
+      <td>{% for c in r.label_2020 %}<span{% if c.differs %} class="tag warn"{% endif %}>{{ c.label }}</span>{% if not forloop.last %} / {% endif %}{% empty %}<span class="muted">-</span>{% endfor %}</td>
+      <td>{% for c in r.label_2024 %}<span{% if c.differs %} class="tag warn"{% endif %}>{{ c.label }}</span>{% if not forloop.last %} / {% endif %}{% empty %}<span class="muted">-</span>{% endfor %}</td>
+      <td>{% if r.lowest %}<span class="tag{% if r.lowest == 'low' %} warn{% endif %}">{{ r.lowest }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td>{{ r.point.get_map_class_2020_display|default:'-' }}</td>
+      <td>{{ r.point.get_map_class_2024_display|default:'-' }}</td>
+      <td>{% if r.matches is None %}<span class="muted">-</span>{% elif r.matches %}yes{% else %}no{% endif %}</td>
+      <td>
+        {% if r.status == "resolved" %}<span class="tag ok">resolved</span>
+        {% elif r.status == "disagree" %}<span class="tag warn">interpreters disagree</span>
+        {% elif r.status == "agreed" %}<span class="tag">agreed so far</span>
+        {% else %}<span class="muted">not labelled</span>{% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="11" class="muted">No points match these filters.</td></tr>
+    {% endfor %}
+  </table>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/review_list.js' %}"></script>{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Change explorer · Lahore LULC{% endblock %}
+{% block main_class %}full{% endblock %}
+{% block content %}
+<div class="app wide-sidebar" id="explore-app"
+     data-units="{% url 'api:admin-units' %}?format=geojson"
+     data-patches="{% url 'api:patches' %}?format=geojson&limit=5000"
+     data-transitions="{% url 'api:transitions' %}">
+  <aside class="sidebar">
+    <h2 style="margin-top:0">Where did land change, and into what?</h2>
+    <p class="pred-note">All figures here are model predictions, not checked pixel by pixel.
+      See the <a href="{% url 'portal:validation' %}">Validation page</a> for how accurate they are.</p>
+    <p class="muted" style="font-size:.85rem">Each band is one kind of predicted change, 2020 → 2024, sized by area.
+      Click a band (or a table row) to map that change.</p>
+    <h3 class="legend-title">Predicted change, km²</h3>
+    <div id="sankey" class="sankey" role="img" aria-label="Predicted class transitions 2020 to 2024"></div>
+    <table id="transition-table" class="compact clickable">
+      <thead><tr><th>Predicted change</th><th class="num">km²</th><th class="num">Patches</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <h2>Now mapped (predicted)</h2>
+    <p id="selection" class="selection"></p>
+    <p id="status" class="muted" style="font-size:.85rem">loading…</p>
+    <p class="muted" style="font-size:.8rem">Units are shaded by the <b>share of their area</b> predicted to have changed (a rate), and the circles show
+      the <b>hectares</b> predicted to have changed (a count), sized by square root so that circle area follows hectares.</p>
+  </aside>
+  <div id="map"></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/explore.js' %}"></script>{% endblock %}

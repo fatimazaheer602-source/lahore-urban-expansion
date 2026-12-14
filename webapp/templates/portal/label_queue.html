@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Reference points to label</h1>
+<p class="muted">
+  {% if perms.geodata.review_points %}As a reviewer you see every point.{% else %}Points inside your work zone: <b>{{ zone|default:"none assigned" }}</b>.{% endif %}
+  Label what is on the ground in each year from dated high-resolution imagery. The map's own answer stays hidden until you submit yours.
+</p>
+<p>{{ done }} of {{ points|length }} points fully labelled by you.</p>
+<table>
+  <tr><th>Sample</th><th>Stratum</th><th>Your labels</th><th>2020</th><th>2024</th></tr>
+  {% for p in points %}
+  <tr>
+    <td class="mono">{{ p.sample_id }}</td>
+    <td>{{ p.stratum }}</td>
+    <td>{{ p.mine }} / 2 {% if p.resolved_at %}<span class="tag ok">resolved</span>{% endif %}</td>
+    <td><a href="{% url 'portal:label_point' p.pk 2020 %}">label 2020</a></td>
+    <td><a href="{% url 'portal:label_point' p.pk 2024 %}">label 2024</a></td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="5" class="muted">No points in your zone. Ask an administrator to check your zone assignment.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

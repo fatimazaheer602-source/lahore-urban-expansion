@@ -1,0 +1,133 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Validation · Lahore LULC{% endblock %}
+{% block content %}
+<h1>How good is the model, and where does it fail?</h1>
+{% if not metrics %}
+  <div class="card muted">metrics.json is not in the results folder yet. The training pipeline writes it; its format is described in the app README.
+    For a preview, run <span class="mono">python manage.py seed_demo --metrics</span>.</div>
+{% else %}
+  {% if metrics.demo %}<div class="card warn-card"><b>Synthetic numbers.</b> This metrics.json was written by seed_demo for testing the page. It is not a result.</div>{% endif %}
+  {{ metrics|json_script:"metrics-data" }}
+
+  <div class="card">
+    <h2 id="scheme-title" style="margin-top:0">Validation schemes</h2>
+    <p class="muted">Macro-F1 of {{ metrics.final_model|default:"the final model" }} under each way of splitting the data. Blue bars keep whole 2 km blocks out of training; grey bars let neighbouring pixels sit on both sides of the split.</p>
+    <div class="chart-box" style="height:300px"><canvas id="scheme-chart" aria-label="Macro-F1 by validation scheme"></canvas></div>
+    <details><summary>Show as a table</summary><table id="scheme-table" class="compact"></table></details>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2 style="margin-top:0">Confusion matrix, locked test blocks</h2>
+      <p class="muted">Rows: what is on the ground. Columns: what the model said. Shading: share of each row.</p>
+      <table id="confusion" class="confusion"></table>
+      {% if figs.confusion %}<details><summary>Show the pipeline's own figure</summary><img src="{{ figs.confusion }}" alt="Confusion matrix figure from the pipeline" style="max-width:100%" loading="lazy"></details>{% endif %}
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Accuracy by class</h2>
+      <p class="muted">Precision is the user's accuracy; recall is the producer's accuracy.</p>
+      <div class="chart-box" style="height:260px"><canvas id="class-chart" aria-label="Precision, recall and F1 by class"></canvas></div>
+    </div>
+  </div>
+
+  {% if metrics.roc or metrics.pr %}
+  <div class="grid2">
+    {% if metrics.roc %}
+    <div class="card" id="card-roc">
+      <h2 style="margin-top:0">ROC curves</h2>
+      <p class="muted">How well each class can be told apart from the rest, at every threshold. Closer to the top-left is better; the dashed line is guessing.</p>
+      <div class="chart-box" style="height:300px"><canvas id="roc-chart" aria-label="ROC curve per class"></canvas></div>
+      <details><summary>Show as a table</summary><table id="roc-table" class="compact"></table></details>
+    </div>
+    {% endif %}
+    {% if metrics.pr %}
+    <div class="card" id="card-pr">
+      <h2 style="margin-top:0">Precision-recall curves</h2>
+      <p class="muted">Precision against recall per class. More telling than ROC for a rare class such as water.</p>
+      <div class="chart-box" style="height:300px"><canvas id="pr-chart" aria-label="Precision-recall curve per class"></canvas></div>
+      <details><summary>Show as a table</summary><table id="pr-table" class="compact"></table></details>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if sanity %}
+  <div class="card" id="card-sanity">
+    <h2 style="margin-top:0">Sanity checks</h2>
+    <table class="compact">
+      {% if sanity.worldcover_agreement_test is not None %}<tr><th>Agreement with WorldCover on the test blocks</th><td class="num">{{ sanity.worldcover_agreement_test|floatformat:3 }}</td></tr>{% endif %}
+      {% if flip_pct is not None %}<tr><th>Changed pixels that flip back and forth between classes</th><td class="num">{{ flip_pct }}%</td></tr>{% endif %}
+    </table>
+    {% if sanity.largest_patches %}
+    <h3>Largest change patches, to check by eye</h3>
+    <table class="compact"><thead><tr><th class="num">Rank</th><th>Change</th><th class="num">Hectares</th><th class="num">Lon</th><th class="num">Lat</th></tr></thead><tbody>
+      {% for p in sanity.largest_patches %}<tr><td class="num">{{ p.rank }}</td><td>{{ p.from }} → {{ p.to }}</td><td class="num">{{ p.area_ha|floatformat:1 }}</td><td class="num">{{ p.lon|floatformat:4 }}</td><td class="num">{{ p.lat|floatformat:4 }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if figs.patch_chips %}<figure class="fig-grid" style="margin:1rem 0 0"><img src="{{ figs.patch_chips }}" alt="Image chips of the largest change patches" loading="lazy"></figure>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if area_rows or area_class_rows %}
+  <div class="card" id="card-area">
+    <h2 style="margin-top:0">Area estimate from the reference points</h2>
+    <p class="muted">Sample-based estimates, which correct for classification error, with a 95% confidence interval.</p>
+    {% if area_rows %}
+    <h3>Changes</h3>
+    <table class="compact"><thead><tr><th>Change</th><th class="num">km²</th><th class="num">95% CI (±km²)</th></tr></thead><tbody>
+      {% for r in area_rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.km2|floatformat:1 }}</td><td class="num">{% if r.ci is not None %}{{ r.ci|floatformat:1 }}{% else %}n/a{% endif %}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if area_class_rows %}
+    <h3>Classes</h3>
+    <table class="compact"><thead><tr><th>Class</th><th class="num">km²</th><th class="num">95% CI (±km²)</th></tr></thead><tbody>
+      {% for r in area_class_rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.km2|floatformat:1 }}</td><td class="num">{% if r.ci is not None %}{{ r.ci|floatformat:1 }}{% else %}n/a{% endif %}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+  </div>
+  {% elif area_pending %}
+  <div class="card muted" id="card-area">Area estimate: not yet available. It needs the reference points to be labelled and resolved first.</div>
+  {% endif %}
+
+  {% if metrics.models %}
+  <div class="card">
+    <h2 style="margin-top:0">Models compared</h2>
+    <p class="muted">Spatial cross-validation (mean of 5 folds) and the locked test blocks, macro-F1.</p>
+    <div class="chart-box" style="height:280px"><canvas id="model-chart" aria-label="Macro-F1 by model"></canvas></div>
+  </div>
+  {% endif %}
+{% endif %}
+
+<div class="card" id="blocks-app" data-blocks="{% url 'api:validation-blocks' %}?format=geojson&limit=5000">
+  <h2 style="margin-top:0">Where the model is tested, and where it fails</h2>
+  <div class="controls">
+    <label><input type="radio" name="block-mode" value="accuracy" checked> Accuracy per block</label>
+    <label><input type="radio" name="block-mode" value="fold"> Cross-validation folds</label>
+    <label id="fold-pick" hidden>Fold <select id="fold-select"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+  </div>
+  <div id="block-map" class="map" style="height:480px;border-radius:8px"></div>
+  <p class="muted" id="block-status" style="font-size:.85rem"></p>
+  <h2>Weakest blocks</h2>
+  <table id="weak-blocks" class="compact clickable"><thead><tr><th>Block</th><th>Fold</th><th class="num">Accuracy</th><th class="num">Test pixels</th></tr></thead><tbody></tbody></table>
+</div>
+
+<div class="card" id="ref-app" data-points="{{ points_url }}?format=geojson&limit=5000">
+  <h2 style="margin-top:0">Reference points</h2>
+  <p class="muted">Independent points a person labelled from imagery. Positions are rounded to about 110 m for viewers.</p>
+  <div class="controls">
+    <label><input type="radio" name="ref-year" value="2024" checked> 2024</label>
+    <label><input type="radio" name="ref-year" value="2020"> 2020</label>
+    <span class="ref-legend">
+      <span><i class="swatch" style="background:#1a9850"></i>map agrees with the final class</span>
+      <span><i class="swatch" style="background:#d73027"></i>map is wrong</span>
+      <span><i class="swatch" style="background:#9aa1a8"></i>not yet labelled</span>
+    </span>
+  </div>
+  <div id="ref-map" class="map" style="height:420px;border-radius:8px"></div>
+  <p class="muted" id="ref-status" style="font-size:.85rem"></p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="{% static 'js/validation.js' %}"></script>
+{% endblock %}

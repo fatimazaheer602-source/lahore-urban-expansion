@@ -1,0 +1,85 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Overview · Lahore LULC{% endblock %}
+{% block content %}
+<h1>Lahore land use, 2020 to 2024</h1>
+<p class="muted">How much cropland became built-up, how the mix of land cover shifted, and how the maps were made.</p>
+
+{% if not metrics %}
+  <div class="card muted">metrics.json is not in the results folder yet, so the numbers below are missing. The training pipeline writes it.
+    For a preview, run <span class="mono">python manage.py seed_demo --metrics</span>.</div>
+{% elif metrics.demo %}
+  <div class="card warn-card"><b>Synthetic numbers.</b> This metrics.json was written by seed_demo for testing the page. It is not a result.</div>
+{% endif %}
+
+{% if data_notes %}
+<div class="card" id="data-notes">
+  <h2 style="margin-top:0">Data notes</h2>
+  <ul>{% for n in data_notes %}<li>{{ n }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if headline %}
+<div class="card stat" id="headline">
+  <span class="label">Cropland → built-up</span>
+  {% if headline.estimate %}
+    <span class="big">{{ headline.km2|floatformat:1 }}{% if headline.ci is not None %} ± {{ headline.ci|floatformat:1 }}{% endif %} km²</span>
+    <span class="muted">Sample-based area estimate{% if headline.ci is not None %} with a 95% confidence interval{% endif %}, from the labelled reference points.</span>
+  {% else %}
+    <span class="big">{{ headline.km2|floatformat:1 }} km²</span>
+    <span class="muted"><b>Pixel count, not yet the sample-based estimate.</b> It counts every pixel the map calls cropland in 2020 and built-up in 2024, so classification errors are not corrected and there is no confidence interval.
+      {% if headline.confident is not None %}Of this, {{ headline.confident|floatformat:1 }} km² is confident change.{% endif %}</span>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if has_areas %}
+{{ metrics.class_area_km2|json_script:"area-data" }}
+<div class="card">
+  <h2 style="margin-top:0">Area of each class, 2020, 2021 and 2024</h2>
+  <p class="muted">Square kilometres inside the study area, from the class maps.</p>
+  <div class="chart-box" style="height:320px"><canvas id="area-chart" aria-label="Class area in km² for 2020, 2021 and 2024"></canvas></div>
+  <details><summary>Show as a table</summary><table id="area-table" class="compact"></table></details>
+</div>
+{% endif %}
+
+{% if figs.class_maps or figs.change_map %}
+<div class="card">
+  <h2 style="margin-top:0">The maps</h2>
+  <div class="fig-grid">
+    {% if figs.class_maps %}<figure><img src="{{ figs.class_maps }}" alt="Land-cover maps for each year" loading="lazy"><figcaption>Land cover by year</figcaption></figure>{% endif %}
+    {% if figs.change_map %}<figure><img src="{{ figs.change_map }}" alt="Map of change from 2020 to 2024" loading="lazy"><figcaption>Change, 2020 to 2024</figcaption></figure>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">Where did it change?</h2>
+  <p>The <a href="{% url 'portal:explore' %}">Change explorer</a> shows a Sankey of where each 2020 class went by 2024, linked to a map of the places it happened.</p>
+</div>
+
+<div class="card pipeline">
+  <h2 style="margin-top:0">How the map was made</h2>
+  <svg viewBox="0 0 960 250" role="img" aria-label="Method pipeline: download, composites, features, labels and sample, models and tuning, validation, prediction, change, PostGIS and GeoServer, web app">
+    <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5d6873"/></marker></defs>
+    <g class="step"><rect x="10" y="20" width="160" height="70" rx="8"/><text x="90" y="50">1. Download</text><text class="sub" x="90" y="70">Sentinel-2, WorldCover</text></g>
+    <g class="step"><rect x="200" y="20" width="160" height="70" rx="8"/><text x="280" y="50">2. Composites</text><text class="sub" x="280" y="70">cloud-free medians</text></g>
+    <g class="step"><rect x="390" y="20" width="160" height="70" rx="8"/><text x="470" y="50">3. Features</text><text class="sub" x="470" y="70">bands, indices, texture</text></g>
+    <g class="step"><rect x="580" y="20" width="160" height="70" rx="8"/><text x="660" y="50">4. Labels, sample</text><text class="sub" x="660" y="70">spatial blocks, reference</text></g>
+    <g class="step key"><rect x="770" y="20" width="180" height="70" rx="8"/><text x="860" y="50">5. Models, tuning</text><text class="sub" x="860" y="70"><a href="{% url 'portal:models' %}">see Models</a></text></g>
+    <g class="step key"><rect x="770" y="150" width="180" height="70" rx="8"/><text x="860" y="180">6. Validation</text><text class="sub" x="860" y="200"><a href="{% url 'portal:validation' %}">see Validation</a></text></g>
+    <g class="step"><rect x="580" y="150" width="160" height="70" rx="8"/><text x="660" y="180">7. Prediction</text><text class="sub" x="660" y="200">2020, 2021, 2024 + entropy</text></g>
+    <g class="step"><rect x="390" y="150" width="160" height="70" rx="8"/><text x="470" y="180">8. Change</text><text class="sub" x="470" y="200">transitions, patches</text></g>
+    <g class="step"><rect x="200" y="150" width="160" height="70" rx="8"/><text x="280" y="180">9. PostGIS, GeoServer</text><text class="sub" x="280" y="200">storage and OGC services</text></g>
+    <g class="step key"><rect x="10" y="150" width="160" height="70" rx="8"/><text x="90" y="180">10. Web app</text><text class="sub" x="90" y="200"><a href="{% url 'portal:map' %}">this site</a></text></g>
+    <path class="arrow" d="M170,55 H198" marker-end="url(#arrowhead)"/><path class="arrow" d="M360,55 H388" marker-end="url(#arrowhead)"/>
+    <path class="arrow" d="M550,55 H578" marker-end="url(#arrowhead)"/><path class="arrow" d="M740,55 H768" marker-end="url(#arrowhead)"/>
+    <path class="arrow" d="M860,90 V148" marker-end="url(#arrowhead)"/>
+    <path class="arrow" d="M770,185 H742" marker-end="url(#arrowhead)"/><path class="arrow" d="M580,185 H552" marker-end="url(#arrowhead)"/>
+    <path class="arrow" d="M390,185 H362" marker-end="url(#arrowhead)"/><path class="arrow" d="M200,185 H172" marker-end="url(#arrowhead)"/>
+  </svg>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="{% static 'js/overview.js' %}"></script>
+{% endblock %}

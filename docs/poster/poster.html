@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mapping Lahore's Urban Expansion, 2020-2024</title>
+<link rel="stylesheet" href="katex/katex.min.css"><link rel="stylesheet" href="poster.css"></head>
+<body><div class="page">
+
+<header>
+  <div class="logo"><img src="logos/nust-igis-logo.png" alt="NUST IGIS SCEE logo"></div>
+  <div class="htext">
+    <h1>Mapping Lahore&rsquo;s Urban Expansion, 2020&ndash;2024</h1>
+    <div class="sub">Sentinel-2, XGBoost and a Django WebGIS to measure cropland lost to built-up land, with a sample-based confidence interval</div>
+    <div class="names">Submitted by: Fatimah Zaheer &middot; Reg. no. 537812</div>
+    <div class="meta">Course: Web GIS &middot; Instructor: Dr. Shahid Nawaz Khan</div>
+    <div class="meta">Institute of Geographical Information Systems (IGIS), SCEE &middot; National University of Sciences and Technology (NUST)</div>
+  </div>
+  <div class="logo"><img src="logos/nust-igis-logo.png" alt="NUST IGIS SCEE logo"></div>
+</header>
+
+<div class="keys">
+  <div class="key"><div class="n">14.5 &plusmn; 16.0 <small>km&sup2;</small></div><div class="l">farmland that became built-up, 2020&ndash;2024 (the &plusmn; is the range it most likely lies in). Counting the map directly gives 12.05 km&sup2;</div></div>
+  <div class="key"><div class="n">0.905</div><div class="l">accuracy score (macro-F1) on test areas the model never saw</div></div>
+  <div class="key"><div class="n">0.905 &rarr; 0.716</div><div class="l">random testing makes the model look better than it is (0.905), compared with one unseen 2 km square at a time (0.716)</div></div>
+  <div class="key"><div class="n">950 / 2,108 <small>km&sup2;</small></div><div class="l">points checked by hand for 2020 and 2024, over the 2,108 km&sup2; study area</div></div>
+</div>
+
+<div class="cols">
+
+<!-- ============ COLUMN 1 ============ -->
+<div class="col">
+  <div class="sec"><div class="bar navy">1 &nbsp;Why this study</div>
+    <p>Lahore is spreading into nearby farmland. No land map exists for every year. The only public one, ESA WorldCover [2], covers 2020 and 2021. So we taught a model on 2021 satellite images and used it to map 2020 and 2024.</p>
+    <ul>
+      <li><b>RQ1.</b> How accurately can computer models sort land into five types, on areas they have never seen?</li>
+      <li><b>RQ2.</b> How many km&sup2; of farmland became built-up from 2020 to 2024, and where? We also give a range for the answer.</li>
+      <li><b>RQ3.</b> How much too good does a random test look, compared with testing on separate squares [6]?</li>
+    </ul>
+    <p class="sm"><b>Start year.</b> We start from 2020, not 2019, because spring 2019 was too cloudy for a clear image.</p>
+  </div>
+
+  <div class="sec"><div class="bar purple">2 &nbsp;Study area and data</div>
+    <div class="fig" style="margin:0"><img src="img/study_area.png" alt="Study area with reference points" style="width:80%;margin:0 auto">
+      <div class="cap" style="text-align:center"><b>Fig. 1.</b> Study area; gold box = core.</div></div>
+    <p style="margin-top:2mm"><b>Area:</b> Lahore district plus a 2 km strip around it: <b>2,108 km&sup2;</b> (core 1,120 km&sup2;, ring 989 km&sup2;). The map is made of 10 m squares (pixels).</p>
+    <p class="sm"><span style="color:#c0392b">&#9679;</span> 550 core and <span style="color:#1E7F7A">&#9679;</span> 400 ring reference points; dashed line = district.</p>
+<div class="how" style="margin-top:3mm"><b>How to read it:</b> The pale shape is Lahore district plus a 2 km strip around it. Each dot is a spot where a person checked, by eye, what is really on the ground: red dots are inside the gold box (the core), teal dots in the outer ring. The dots are spread across the whole area so the checks are fair, not only in easy places.</div>
+    <table style="margin-top:3mm">
+      <tr><th>Data</th><th>Use</th></tr>
+      <tr><td>Sentinel-2 L2A (Collection 1)</td><td>Satellite images, 2020, 2021, 2024</td></tr>
+      <tr><td>ESA WorldCover 2021 [2]</td><td>Existing map used to teach the model</td></tr>
+      <tr><td>OpenStreetMap roads, rivers</td><td>What lies near new buildings</td></tr>
+      <tr><td>Esri World Imagery Wayback</td><td>Aerial photos for checking points by hand</td></tr>
+    </table>
+    <p class="sm" style="margin-top:2mm"><b>Classes:</b> <span class="legend"><span style="background:#fa0000"></span>built-up <span style="background:#f096ff"></span>cropland <span style="background:#006400"></span>vegetation <span style="background:#b4b4b4"></span>bare <span style="background:#0064c8"></span>water</span></p>
+  </div>
+
+  <div class="sec"><div class="bar teal">3 &nbsp;How we did it</div>
+    <div class="flow">
+      <div class="s"><div class="n">01</div><div><b>Download</b> satellite images and the WorldCover map</div></div>
+      <div class="s"><div class="n">02</div><div><b>Sample</b> 100,000 labelled pixels, grouped in 2 km squares</div></div>
+      <div class="s"><div class="n">03</div><div><b>Train</b> 17 models and test them on unseen squares</div></div>
+      <div class="s"><div class="n">04</div><div><b>Explain</b> which satellite signals matter most</div></div>
+      <div class="s"><div class="n">05</div><div><b>Predict</b> land type for 2020, 2021 and 2024</div></div>
+      <div class="s"><div class="n">06</div><div><b>Change</b> find pixels that changed, keep the sure ones</div></div>
+      <div class="s"><div class="n">07</div><div><b>Patterns</b> what tends to appear near new buildings [8]</div></div>
+      <div class="s"><div class="n">08</div><div><b>Area</b> estimate farmland lost, with a range [1]</div></div>
+    </div>
+  </div>
+
+  <div class="sec"><div class="bar olive">4 &nbsp;Preparing the data</div>
+    <ul>
+      <li><b>Clear images:</b> each image is the median of the clear scenes (under 40% cloud) [7]. Clouds, shadows and glare are masked out.</li>
+      <li><b>Two seasons:</b> A = 15 Feb&ndash;15 Apr (crops are green), B = 15 Sep&ndash;31 Oct (after the monsoon).</li>
+      <li><b>32 signals per pixel:</b> 10 satellite colour bands and 5 indices (such as the plant-greenness index NDVI), each for both seasons, plus 2 greenness summaries.</li>
+      <li><b>Teaching labels:</b> from WorldCover, grouped into 5 land types. We keep only pixels whose neighbours all agree, because mixed pixels are often mislabelled. At most 20,000 per type.</li>
+      <li><b>Test on unseen squares:</b> the area is cut into 2 km squares. 20% of squares are locked away as the final test (19,499 pixels). The rest (80,501 pixels) is for training.</li>
+    </ul>
+  </div>
+
+  <div class="sec"><div class="bar purple">5 &nbsp;Finding the change</div>
+    <ul>
+      <li><b>Smoothing:</b> stray single pixels and tiny patches (under 0.1 ha) are removed from each map.</li>
+      <li><b>Sure change only:</b> a pixel counts as changed only if the model is at least 60% sure in both 2020 and 2024. The rest are marked uncertain.</li>
+      <li><b>Patches:</b> changed areas of 0.5 ha or more are outlined: 11,719 of them.</li>
+      <li><b>Patterns (association rules)</b> are found in 2,111 squares of 1 km. They show what appears together, not what causes what.</li>
+    </ul>
+    <table style="margin-top:1mm">
+      <tr><th>Rule (1 km cells)</th><th class="r">Conf.</th><th class="r">Lift</th></tr>
+      <tr><td>new built-up &rarr; near built-up</td><td class="r">0.896</td><td class="r">1.69</td></tr>
+      <tr><td>new built-up &rarr; main road within 500 m</td><td class="r">0.788</td><td class="r">1.44</td></tr>
+      <tr><td>new built-up + main road &rarr; near built-up</td><td class="r">0.950</td><td class="r">1.79</td></tr>
+    </table>
+    <div class="how"><b>How to read it:</b> Each row is a pattern for 1 km squares: &ldquo;if a square has new built-up, then&hellip;&rdquo;. Conf. (confidence) is the share of such squares where the second part is also true: 0.896 is about 9 in 10. Lift is how many times more often two things occur together than by chance; above 1 means they go together. New buildings tend to appear next to existing ones and near main roads, but this shows co-occurrence, not cause.</div>
+  </div>
+
+  <div class="sec"><div class="bar purple">10 &nbsp;Conclusions, limits, next steps</div>
+    <ul>
+      <li><b>RQ1:</b> on unseen test squares XGBoost scores 0.905, but only 0.777 against our independent points.</li>
+      <li><b>RQ2:</b> 14.5 &plusmn; 16.0 km&sup2; of farmland became built-up, 2020&ndash;2024, over 2,108 km&sup2;.</li>
+      <li><b>RQ3:</b> random tests flatter the model by 0.015 to 0.034.</li>
+    </ul>
+    <div class="box warn" style="margin-top:2mm"><b>Limitations.</b> In this prototype, labels were made with AI help and checked by one reviewer. Some reference photos are not from the right year (Nov 2023 or 2025 stand in for &ldquo;2024&rdquo;). Vegetation and bare land are mapped poorly. Only two years are compared.</div>
+    <p style="margin-top:2mm"><b>Next:</b> a second independent reviewer, more points where change is rare, photos from the right year, and more than two years.</p>
+  </div>
+
+  <div class="sec refs"><div class="bar navy" style="font-size:28pt">References</div>
+    <ul>
+      <li>[1] Olofsson, P. et al. (2014). Good practices for estimating area and assessing accuracy of land change. <i>Remote Sensing of Environment</i> 148:42&ndash;57.</li>
+      <li>[2] Zanaga, D. et al. (2022). ESA WorldCover 10 m 2021 v200. doi:10.5281/zenodo.7254221.</li>
+      <li>[3] Chen, T. &amp; Guestrin, C. (2016). XGBoost: a scalable tree boosting system. <i>KDD</i>.</li>
+      <li>[4] Akiba, T. et al. (2019). Optuna: a next-generation hyperparameter optimization framework. <i>KDD</i>.</li>
+      <li>[5] Lundberg, S. &amp; Lee, S.-I. (2017). A unified approach to interpreting model predictions. <i>NeurIPS</i>.</li>
+      <li>[6] Roberts, D. R. et al. (2017). Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. <i>Ecography</i> 40:913&ndash;929.</li>
+      <li>[7] Drusch, M. et al. (2012). Sentinel-2: ESA&rsquo;s optical high-resolution mission for GMES operational services. <i>Remote Sensing of Environment</i> 120:25&ndash;36.</li>
+      <li>[8] Agrawal, R. &amp; Srikant, R. (1994). Fast algorithms for mining association rules. <i>VLDB</i>.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ COLUMN 2 ============ -->
+<div class="col">
+  <div class="sec"><div class="bar navy">6 &nbsp;Choosing the model</div>
+    <div class="fig" style="margin-top:0"><img src="img/models.png" alt="Model comparison" style="width:100%">
+    <div class="cap"><b>Fig. 2.</b> Accuracy score (macro-F1) of 12 of the 17 models.</div>
+    <div class="how"><b>How to read it:</b> Each pair of bars is one model. Blue is its score on repeated tests on unseen land; orange is its score on land blocks locked away until the end. Macro-F1 is a 0&ndash;1 score of how often the model gets each class right, averaged so small classes count equally (1 is perfect). Look at the top: the best models are all very close, and the axis starts at 0.78, so the gaps look bigger than they are. A simpler model loses almost nothing.</div></div>
+    <ul>
+      <li><b>Tuning:</b> three search methods set the model&rsquo;s dials (grid, random, Optuna [4]). All ended almost equal.</li>
+      <li><b>Chosen model: XGBoost [3].</b> On test areas it never saw, it labels about 9 in 10 pixels correctly (score 0.905). A combination of several models did very slightly better, but too little to justify the extra complexity, so we kept the simpler one.</li>
+      <li><b>Caution:</b> a statistical test favoured the combination, but neighbouring pixels look alike, so that result is overstated.</li>
+      <li><b>Where each is used:</b> XGBoost maps all three years. The other models are only scored on samples.</li>
+    </ul>
+    <div class="fig"><img src="img/validation.png" alt="Validation schemes" style="width:100%">
+    <div class="cap"><b>Fig. 3.</b> Same model, tested seven ways. Grey: nearby pixels on both sides of the split. Blue and red: whole 2 km squares held out.</div>
+    <div class="how"><b>How to read it:</b> Each bar is the same model tested in a different way. Grey bars let the model see neighbours of the test pixels, so it looks better than it is: 0.967 when tested on the very data it learned from. Blue bars test on whole 2 km squares the model never saw (spatial block split), and score lower, 0.871 to 0.905. The red bar, 0.716, is the average when just one square is tested at a time. The honest score on new land is lower than easy tests suggest.</div></div>
+    <p><b>RQ3.</b> A random split scores 0.905. Testing on whole separate squares scores lower: 0.889 and 0.871. One square at a time, the average is only 0.716. So random tests flatter the model by 0.015 to 0.034.</p>
+    <p class="sm"><b>What matters most.</b> A shortwave-infrared band (swir22_B) is the strongest clue for spotting built-up land [5].</p>
+  </div>
+
+  <div class="sec"><div class="bar teal">7 &nbsp;Results</div>
+    <div class="two">
+      <div><img src="img/class_2020.png" alt="Land cover 2020"><div class="cap" style="text-align:center"><b>2020</b></div></div>
+      <div><img src="img/class_2024.png" alt="Land cover 2024"><div class="cap" style="text-align:center"><b>2024</b></div></div>
+    </div>
+    <div class="cap"><b>Fig. 4.</b> Land cover map for 2020 and 2024 (colours as in section 2).</div>
+    <div class="how"><b>How to read it:</b> The same area is drawn twice, 2020 on the left and 2024 on the right. Each tiny square (10 m) is coloured by the land type the model predicts: red built-up, pink cropland, green vegetation. Compare the two maps and look at where red appears next to pink farmland. These maps still contain mistakes, so we do not trust a red-pixel count; the final number comes from checked reference points (section 8).</div>
+    <div class="fig two" style="grid-template-columns: 52% 1fr; align-items:center">
+      <div><img src="img/change_map.png" alt="Change map 2020-2024"><div class="cap"><b>Fig. 5.</b> Change 2020&ndash;2024. Red: cropland &rarr; built-up. Orange: other &rarr; built-up. Dark grey: other confident change.</div></div>
+      <div>
+        <table>
+          <tr><th>km&sup2; into built-up</th><th class="r">Map</th></tr>
+          <tr><td>from cropland</td><td class="r">12.05</td></tr>
+          <tr><td>from vegetation</td><td class="r">12.35</td></tr>
+          <tr><td>from bare</td><td class="r">12.87</td></tr>
+        </table>
+        <div class="cap">Raw map counts of sure change. Not corrected for map errors.</div>
+      </div>
+    </div>
+    <div class="how"><b>How to read it:</b> The map shows only places that changed between 2020 and 2024 and where the model is at least 60% sure in both years. Red is farmland that became built-up, orange is other land that became built-up, dark grey is other change. The table counts the km&sup2; the map shows for each source; these raw pixel counts are not corrected for map errors. Treat them as a rough first look, not as the answer.</div>
+    <p class="sm" style="margin-top:2mm">The raw map shows built-up area of 529.7 km&sup2; in 2020 and 490.5 in 2024. A real net loss is not plausible. 23.4% of pixels change class, so map noise is about as big as real change. That is why the headline number comes from checked points, not pixel counts.</p>
+    <div class="how"><b>How to read it:</b> The raw map says built-up area <i>shrank</i> from 529.7 to 490.5 km&sup2;. A city does not lose that much, so this is map noise (the model flips pixels between classes from one year to the next), not real change. That is why the raw counts above are not used as the result.</div>
+    <div class="fig"><img src="img/patch_chips_top2.jpg" alt="Largest cropland to built-up patches" style="width:100%">
+    <div class="cap"><b>Fig. 6.</b> Two largest cropland &rarr; built-up patches (14.2, 13.4 ha), 2020 and 2024.</div>
+    <div class="how"><b>How to read it:</b> Four satellite photos: patch #1 in 2020 and 2024, then patch #2 in 2020 and 2024. The yellow line outlines an area the map says changed from farmland to built-up. Look inside the line: green fields in 2020 become grey roofs and bare ground in 2024. These are the two biggest patches, shown as a visual check that the map is picking up real change.</div></div>
+  </div>
+</div>
+
+<!-- ============ COLUMN 3 ============ -->
+<div class="col">
+  <div class="sec maths"><div class="bar navy">8 &nbsp;Checking the map, estimating area</div>
+    <p>Counting map pixels gives a biased area, because the map makes mistakes. So we use a standard method [1] on points we checked by hand. Here <b>i</b> is a group of map pixels with the same label (a stratum) and <b>j</b> is the true land type.</p>
+    <div class="box">
+<span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo><msub><mi>W</mi><mi>i</mi></msub><mtext> </mtext><mfrac><msub><mi>n</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><msub><mi>n</mi><mrow><mi>i</mi><mo>⋅</mo></mrow></msub></mfrac><mspace width="2em"/><msub><mover accent="true"><mi>A</mi><mo>^</mo></mover><mi>j</mi></msub><mo>=</mo><msub><mi>A</mi><mrow><mi>t</mi><mi>o</mi><mi>t</mi></mrow></msub><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow><annotation encoding="application/x-tex">p_{ij} = W_i\,\frac{n_{ij}}{n_{i\cdot}} \qquad \hat A_j = A_{tot}\sum_i p_{ij}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7167em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord mathnormal">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0572em;">ij</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.9436em;vertical-align:-0.836em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.1389em;">W</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.1076em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal">n</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mord mtight">⋅</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal">n</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0572em;">ij</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.836em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:2em;"></span><span class="mord"><span class="mord accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.9468em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathnormal">A</span></span><span style="top:-3.2523em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.1111em;"><span class="mord">^</span></span></span></span></span></span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0572em;">j</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.3277em;vertical-align:-1.2777em;"></span><span class="mord"><span class="mord mathnormal">A</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight">o</span><span class="mord mathnormal mtight">t</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop op-limits"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.05em;"><span style="top:-1.8723em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span><span style="top:-3.05em;"><span class="pstrut" style="height:3.05em;"></span><span><span class="mop op-symbol large-op">∑</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.2777em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal">p</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0572em;">ij</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span></span></span></span></span>
+<span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>S</mi><mo stretchy="false">(</mo><msub><mover accent="true"><mi>p</mi><mo>^</mo></mover><mrow><mo>⋅</mo><mi>j</mi></mrow></msub><mo stretchy="false">)</mo><mo>=</mo><msqrt><mrow><munder><mo>∑</mo><mi>i</mi></munder><msubsup><mi>W</mi><mi>i</mi><mn>2</mn></msubsup><mtext> </mtext><mfrac><mrow><mo stretchy="false">(</mo><msub><mi>n</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mi mathvariant="normal">/</mi><msub><mi>n</mi><mrow><mi>i</mi><mo>⋅</mo></mrow></msub><mo stretchy="false">)</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msub><mi>n</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mi mathvariant="normal">/</mi><msub><mi>n</mi><mrow><mi>i</mi><mo>⋅</mo></mrow></msub><mo stretchy="false">)</mo></mrow><mrow><msub><mi>n</mi><mrow><mi>i</mi><mo>⋅</mo></mrow></msub><mo>−</mo><mn>1</mn></mrow></mfrac></mrow></msqrt><mspace width="2em"/><msub><mrow><mi mathvariant="normal">C</mi><mi mathvariant="normal">I</mi></mrow><mn>95</mn></msub><mo>=</mo><mn>1.96</mn><mtext> </mtext><msub><mi>A</mi><mrow><mi>t</mi><mi>o</mi><mi>t</mi></mrow></msub><mtext> </mtext><mi>S</mi></mrow><annotation encoding="application/x-tex">S(\hat p_{\cdot j}) = \sqrt{\sum_i W_i^2\,\frac{(n_{ij}/n_{i\cdot})(1-n_{ij}/n_{i\cdot})}{n_{i\cdot}-1}} \qquad \mathrm{CI}_{95} = 1.96\,A_{tot}\,S</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.0361em;vertical-align:-0.2861em;"></span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mopen">(</span><span class="mord"><span class="mord accent"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.6944em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathnormal">p</span></span><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.1667em;"><span class="mord">^</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.1944em;"><span></span></span></span></span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">⋅</span><span class="mord mathnormal mtight" style="margin-right:0.0572em;">j</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:3.04em;vertical-align:-1.3315em;"></span><span class="mord sqrt"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.7085em;"><span class="svg-align" style="top:-5em;"><span class="pstrut" style="height:5em;"></span><span class="mord" style="padding-left:1em;"><span class="mop op-limits"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.05em;"><span style="top:-1.8723em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span><span style="top:-3.05em;"><span class="pstrut" style="height:3.05em;"></span><span><span class="mop op-symbol large-op">∑</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.2777em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.1389em;">W</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.7959em;"><span style="top:-2.4231em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">i</span></span></span><span style="top:-3.0448em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2769em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.427em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal">n</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mord mtight">⋅</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">n</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0572em;">ij</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mord">/</span><span class="mord"><span class="mord mathnormal">n</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mord mtight">⋅</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mopen">(</span><span class="mord">1</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mord mathnormal">n</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0572em;">ij</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mord">/</span><span class="mord"><span class="mord mathnormal">n</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3117em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">i</span><span class="mord mtight">⋅</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.836em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span><span style="top:-3.6685em;"><span class="pstrut" style="height:5em;"></span><span class="hide-tail" style="min-width:1.02em;height:3.08em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="3.08em" viewBox="0 0 400000 3240" preserveAspectRatio="xMinYMin slice"><path d="M473,2793
+c339.3,-1799.3,509.3,-2700,510,-2702 l0 -0
+c3.3,-7.3,9.3,-11,18,-11 H400000v40H1017.7
+s-90.5,478,-276.2,1466c-185.7,988,-279.5,1483,-281.5,1485c-2,6,-10,9,-24,9
+c-8,0,-12,-0.7,-12,-2c0,-1.3,-5.3,-32,-16,-92c-50.7,-293.3,-119.7,-693.3,-207,-1200
+c0,-1.3,-5.3,8.7,-16,30c-10.7,21.3,-21.3,42.7,-32,64s-16,33,-16,33s-26,-26,-26,-26
+s76,-153,76,-153s77,-151,77,-151c0.7,0.7,35.7,202,105,604c67.3,400.7,102,602.7,104,
+606zM1001 80h400000v40H1017.7z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.3315em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:2em;"></span><span class="mord"><span class="mord"><span class="mord mathrm">CI</span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">95</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord">1.96</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal">A</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight">o</span><span class="mord mathnormal mtight">t</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span></span></span></span></span>
+    </div>
+    <p class="sm" style="margin-top:2mm">W<sub>i</sub> = share of the map area in group i; n<sub>ij</sub> = points in group i that are really class j; n<sub>i&middot;</sub> = checked points in group i.</p>
+    <div class="how"><b>How to read it:</b> Each reference point &ldquo;votes&rdquo; for what is really on the ground. Votes are weighted by how much map area their stratum (group of similar map pixels) covers, so the estimate corrects the map&rsquo;s own mistakes. The second line gives the uncertainty: the 95% confidence interval, the range the true value most likely lies in, which is wider when points are few.</div>
+    <p><b>Sample.</b> 950 points picked at random in groups (550 core + 400 ring). People labelled each one for 2020 and 2024, and a reviewer checked them. 400 points test the map&rsquo;s accuracy and 550 test the change.</p>
+    <table>
+      <tr><th>2024 map class</th><th class="r">User&rsquo;s acc.</th><th class="r">Producer&rsquo;s acc.</th></tr>
+      <tr><td>Built-up</td><td class="r">0.935</td><td class="r">0.740</td></tr>
+      <tr><td>Cropland</td><td class="r">0.929</td><td class="r">0.925</td></tr>
+      <tr><td>Vegetation</td><td class="r">0.376</td><td class="r">0.747</td></tr>
+      <tr><td>Bare</td><td class="r">0.474</td><td class="r">0.306</td></tr>
+      <tr><td>Water</td><td class="r">0.665</td><td class="r">0.466</td></tr>
+    </table>
+    <div class="how"><b>How to read it:</b> Each row is a land type on the 2024 map. User&rsquo;s accuracy: when the map says X, how often it really is X. Producer&rsquo;s accuracy: of all the real X on the ground, how much the map found. Cropland scores high on both (0.929 and 0.925); vegetation is weak, as only 0.376 of the pixels the map calls vegetation really are.</div>
+    <p style="margin-top:2mm">Against our checked points the map is right <b>0.777 &plusmn; 0.042</b> of the time, well below the 0.903 on WorldCover test squares. That test only measures agreement with WorldCover; our points are independent.</p>
+    <div class="how"><b>How to read it:</b> Why two different accuracies? 0.903 is agreement with WorldCover, the same source the model learned from, on blocks it never saw. 0.777 is agreement with our own independently checked points, a harder and fairer test. So 0.777 is the number to trust for real-world quality, and the lower figure is not a bug.</div>
+    <table>
+      <tr><th>Into built-up, km&sup2;</th><th class="r">Map</th><th class="r">Estimate &plusmn; 95% CI</th></tr>
+      <tr><td class="k">from cropland</td><td class="r k">12.05</td><td class="r k">14.48 &plusmn; 16.03</td></tr>
+      <tr><td>from vegetation</td><td class="r">12.35</td><td class="r">30.25 &plusmn; 26.61</td></tr>
+      <tr><td>from bare</td><td class="r">12.87</td><td class="r">91.74 &plusmn; 44.04</td></tr>
+    </table>
+    <div class="how"><b>How to read it:</b> Map is the raw pixel count; Estimate is the corrected value from the reference points. The &plusmn; part is the 95% confidence interval, the range the true value most likely lies in. For farmland to built-up (gold row) it is wide, 14.48 &plusmn; 16.03 km&sup2;, because this change is rare: only 40 points show it. It still includes the map&rsquo;s 12.05, so the two agree, but the estimate is not precise.</div>
+    <p style="margin-top:2mm"><b>Why the range is wide.</b> Farmland turning built-up is rare: only 40 reference points show it. Our biggest group, stable farmland in the ring (622.5 km&sup2;), first had 30 points, so each point stood for about 21 km&sup2;. Adding 70 points (100 in total) cut that to about 6 km&sup2; and narrowed the range from &plusmn;42 to &plusmn;16 km&sup2;. The range still includes zero, so the estimate agrees with the map&rsquo;s 12 km&sup2; but is not precise.</p>
+  </div>
+
+  <div class="sec"><div class="bar teal">9 &nbsp;Web map</div>
+    <div class="arch">
+      <div class="b w">Browser: <b>Leaflet</b> map, <b>Chart.js</b> charts</div>
+      <div class="a">&#9660; &nbsp; HTTPS &nbsp; &#9650;</div>
+      <div class="b w g"><b>Django + DRF</b> (the server): login, user roles (viewer, interpreter, reviewer, admin), a two-step code (TOTP) for reviewers and admins, a log of every action, a map gateway</div>
+      <div class="a">&#9660; &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; &#9660;</div>
+      <div class="b"><b>PostGIS</b><br>stores points and patches; each user sees only what they may</div>
+      <div class="b"><b>GeoServer</b> (WMS)<br>serves the land-cover and change maps</div>
+    </div>
+    <div class="how"><b>How to read it:</b> This diagram follows one request from top to bottom. You use the web page in your browser; it asks the Django server, which checks who you are and then fetches saved points from the database (PostGIS) or map pictures from the map server (GeoServer).</div>
+    <img src="img/web_map.jpg" alt="Map page" style="margin-top:3mm">
+    <div class="cap"><b>Fig. 7.</b> Map page: change patches over OpenStreetMap, study area outlined. Layers include land cover 2020 and 2024, uncertainty, WorldCover and change.</div>
+    <div class="how"><b>How to read it:</b> This is a screenshot of the web app. The big map shows grey and red patches where the map found change; the blue dashed line is the study area. The left panel is a switch list: tick a layer to show it, and the legend explains the colours (red is built-up). A visitor can switch between layers and swipe between 2020 and 2024.</div>
+    <ul style="margin-top:2mm">
+      <li><b>Pages:</b> Map (with a 2020/2024 swipe), Explore, Models, Validation, Results.</li>
+      <li><b>Labelling:</b> interpreters label points, reviewers approve them, and every action is logged.</li>
+    </ul>
+    <div class="fig"><img src="img/web_explore.jpg" alt="Explore page"><div class="cap"><b>Fig. 8.</b> Explore: change by area unit.</div>
+    <div class="how"><b>How to read it:</b> The left chart is a flow diagram: each band is one kind of change from 2020 (left side) to 2024 (right side), and a thicker band means more area. The map on the right shows the same change summed per area unit, with bigger orange circles where more land changed and black specks for individual patches. Click a band to see where that change happens.</div></div>
+    <div class="fig"><img src="img/web_validation.jpg" alt="Validation page"><div class="cap"><b>Fig. 9.</b> Validation: schemes compared.</div>
+    <div class="how"><b>How to read it:</b> This web page shows the same result as Fig. 3. Each bar is one way of testing the model; grey bars let neighbouring pixels sit on both sides of the split, blue bars hold out whole 2 km blocks. Grey bars are higher, so random splits make the model look better than it is on new land.</div></div>
+  </div>
+
+</div>
+
+</div>
+
+<footer>
+  <div>Contains modified Copernicus Sentinel-2 data 2020&ndash;2024 &middot; ESA WorldCover 2021, CC BY 4.0 &middot; &copy; OpenStreetMap contributors &middot; Esri World Imagery Wayback used for reference labelling</div>
+  <div style="white-space:nowrap">Web GIS &middot; NUST</div>
+</footer>
+</div></body></html>

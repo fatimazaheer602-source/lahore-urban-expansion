@@ -1,0 +1,144 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Models · Lahore LULC{% endblock %}
+{% block content %}
+<h1>Which model, and why?</h1>
+{% if not metrics %}
+  <div class="card muted">metrics.json is not in the results folder yet. The training pipeline writes it.
+    For a preview, run <span class="mono">python manage.py seed_demo --metrics</span>.</div>
+{% else %}
+  {% if metrics.demo %}<div class="card warn-card"><b>Synthetic numbers.</b> This metrics.json was written by seed_demo for testing the page. It is not a result.</div>{% endif %}
+  {{ metrics|json_script:"metrics-data" }}
+  <p class="muted">Final model: <b>{{ metrics.final_model|default:"not recorded" }}</b>. Every score here is macro-F1 (the mean F1 over the five classes), so a rare class counts as much as a common one.</p>
+
+  {% if metrics.models %}
+  <div class="card" id="card-models">
+    <h2 style="margin-top:0">Macro-F1 by model</h2>
+    <p class="muted">Spatial cross-validation and the locked test blocks. Hover for the spread across folds. A star marks a model that can map the whole city (its prediction is fast enough to run on every pixel).</p>
+    <div class="chart-box" style="height:320px"><canvas id="f1-chart" aria-label="Macro-F1 by model"></canvas></div>
+    <details><summary>Show as a table</summary><table id="f1-table" class="compact"></table></details>
+  </div>
+  <div class="card" id="card-cost">
+    <h2 style="margin-top:0">Score against training time</h2>
+    <p class="muted">What each model costs on a CPU. Training time is on a log scale.</p>
+    <div class="chart-box" style="height:300px"><canvas id="cost-chart" aria-label="Macro-F1 against training time"></canvas></div>
+    <details><summary>Show as a table</summary><table id="cost-table" class="compact"></table></details>
+  </div>
+  {% endif %}
+
+  {% if metrics.tuning %}
+  <div class="card" id="card-tuning">
+    <h2 style="margin-top:0">Tuning: grid, random and Bayesian (Optuna) search</h2>
+    <p class="muted">Best score found so far after each evaluation, with the same budget for each method.</p>
+    <div class="chart-box" style="height:300px"><canvas id="tuning-chart" aria-label="Best score so far against number of evaluations"></canvas></div>
+    <details><summary>Show as a table</summary><table id="tuning-table" class="compact"></table></details>
+  </div>
+  {% endif %}
+
+  {% if metrics.feature_importance %}
+  <div class="card" id="card-importance">
+    <h2 style="margin-top:0">Which features matter</h2>
+    <p class="muted">Top 15. Gain is how much a feature improved the trees' splits; permutation importance is how much the score drops when the feature is shuffled. Each is scaled so its largest value is 1; hover for the raw numbers.</p>
+    <div class="chart-box" style="height:460px"><canvas id="importance-chart" aria-label="Feature importance: gain and permutation"></canvas></div>
+    <details><summary>Show as a table</summary><table id="importance-table" class="compact"></table></details>
+  </div>
+  {% endif %}
+
+  {% if svm_grid %}
+  <div class="card">
+    <h2 style="margin-top:0">SVM: C against gamma</h2>
+    <p class="muted">Cross-validated macro-F1 for each pair. Darker is better; the outlined cell is the best.</p>
+    <table class="heat" id="svm-heat">
+      <thead><tr><th>C \ gamma</th>{% for g in svm_grid.gammas %}<th class="num">{{ g|floatformat:"-4" }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in svm_grid.rows %}<tr><th>{{ row.c|floatformat:"-4" }}</th>{% for cell in row.cells %}
+        {% if cell %}<td class="{% if cell.best %}best{% endif %}" style="background:{{ cell.bg }};color:{% if cell.dark %}#fff{% else %}#1d2329{% endif %}">{{ cell.value|floatformat:3 }}</td>{% else %}<td class="muted">n/a</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if metrics.scaling_experiment %}
+  <div class="card" id="card-scaling">
+    <h2 style="margin-top:0">Does scaling the features matter?</h2>
+    <p class="muted">The same model with and without standardised inputs. Tree models should not care; SVM and the neural network should.</p>
+    <div class="chart-box" style="height:280px"><canvas id="scaling-chart" aria-label="Macro-F1 with and without scaling"></canvas></div>
+    <details><summary>Show as a table</summary><table id="scaling-table" class="compact"></table></details>
+  </div>
+  {% endif %}
+
+  {% if metrics.l1_l2 %}
+  <div class="card" id="card-l1l2">
+    <h2 style="margin-top:0">L1 against L2 regularisation</h2>
+    <p class="muted">Number of features with a non-zero weight in logistic regression, per class. L1 switches features off; L2 only shrinks them.</p>
+    <div class="chart-box" style="height:260px"><canvas id="l1l2-chart" aria-label="Non-zero coefficients, L1 versus L2"></canvas></div>
+    <details><summary>Show as a table</summary><table id="l1l2-table" class="compact"></table></details>
+  </div>
+  {% endif %}
+
+  {% if mcnemar_text %}
+  <div class="card"><h2 style="margin-top:0">Are two models really different?</h2><p class="sentence">{{ mcnemar_text }}</p>{% if metrics.mcnemar.note %}<p class="muted">{{ metrics.mcnemar.note }}</p>{% endif %}</div>
+  {% endif %}
+
+  {% if figs.shap_summary_built or figs.shap_waterfall_correct or figs.shap_waterfall_wrong %}
+  <div class="card">
+    <h2 style="margin-top:0">What drives a prediction (SHAP)</h2>
+    <div class="fig-grid">
+      {% if figs.shap_summary_built %}<figure><img src="{{ figs.shap_summary_built }}" alt="SHAP summary for the built-up class: each dot is a pixel, position is the feature's push on the prediction" loading="lazy"><figcaption>Summary for built-up: how each feature pushes the prediction.</figcaption></figure>{% endif %}
+      {% if figs.shap_waterfall_correct %}<figure><img src="{{ figs.shap_waterfall_correct }}" alt="SHAP waterfall for one correctly classified pixel" loading="lazy"><figcaption>One pixel the model got right.</figcaption></figure>{% endif %}
+      {% if figs.shap_waterfall_wrong %}<figure><img src="{{ figs.shap_waterfall_wrong }}" alt="SHAP waterfall for one misclassified pixel" loading="lazy"><figcaption>One pixel the model got wrong.</figcaption></figure>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if unsupervised or figs.pca or figs.tsne or figs.nmf %}
+  <div class="card" id="card-unsup">
+    <h2 style="margin-top:0">Without labels: what structure is in the data?</h2>
+    {% if unsupervised.pca_explained %}
+      <h3>PCA: share of variance per component</h3>
+      <div class="chart-box" style="height:240px"><canvas id="pca-chart" aria-label="PCA explained variance per component"></canvas></div>
+      <details><summary>Show as a table</summary><table id="pca-table" class="compact"></table></details>
+    {% endif %}
+    {% if unsupervised_rows %}
+      <h3>Clusters against WorldCover classes</h3>
+      <p class="muted">Silhouette: how well separated the clusters are (higher is better). ARI: how closely the clusters agree with the WorldCover classes (1 is identical, 0 is chance).</p>
+      <table class="compact"><thead><tr><th>Method</th><th class="num">Silhouette</th><th class="num">ARI</th><th class="num">Clusters</th><th class="num">Noise</th></tr></thead><tbody>
+        {% for r in unsupervised_rows %}<tr><td>{{ r.name }}</td><td class="num">{% if r.silhouette is not None %}{{ r.silhouette|floatformat:3 }}{% else %}n/a{% endif %}</td><td class="num">{% if r.ari is not None %}{{ r.ari|floatformat:3 }}{% else %}n/a{% endif %}</td>
+          <td class="num">{{ r.n_clusters|default_if_none:"" }}</td><td class="num">{% if r.noise_share is not None %}{% widthratio r.noise_share 1 100 %}%{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+    {% endif %}
+    {% if figs.pca or figs.tsne or figs.nmf %}
+    <div class="fig-grid" style="margin-top:1rem">
+      {% if figs.pca %}<figure><img src="{{ figs.pca }}" alt="PCA projection of the pixels, coloured by class" loading="lazy"><figcaption>PCA</figcaption></figure>{% endif %}
+      {% if figs.tsne %}<figure><img src="{{ figs.tsne }}" alt="t-SNE embedding of the pixels, coloured by class" loading="lazy"><figcaption>t-SNE</figcaption></figure>{% endif %}
+      {% if figs.nmf %}<figure><img src="{{ figs.nmf }}" alt="NMF spectral components" loading="lazy"><figcaption>NMF components</figcaption></figure>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if rules %}
+  <div class="card">
+    <h2 style="margin-top:0">Association rules</h2>
+    <p class="muted">Patterns in 1 km cells. Support: share of cells with all of the items. Confidence: how often the right-hand side holds when the left does. Lift above 1 means the items occur together more than chance.</p>
+    <table class="compact"><thead><tr><th>If</th><th>then</th><th class="num">Support</th><th class="num">Confidence</th><th class="num">Lift</th></tr></thead><tbody>
+      {% for r in rules %}<tr><td>{{ r.antecedent }}</td><td>{{ r.consequent }}</td><td class="num">{{ r.support|floatformat:3 }}</td><td class="num">{{ r.confidence|floatformat:3 }}</td><td class="num">{{ r.lift|floatformat:2 }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% endif %}
+
+  {% if other_figs %}
+  <div class="card"><h2 style="margin-top:0">Other figures</h2><div class="fig-grid">
+    {% for label, url in other_figs %}<figure><img src="{{ url }}" alt="{{ label }}" loading="lazy"><figcaption>{{ label }}</figcaption></figure>{% endfor %}
+  </div></div>
+  {% endif %}
+
+  {% if metrics.notes %}<div class="card"><h2 style="margin-top:0">Notes</h2><p>{{ metrics.notes }}</p></div>{% endif %}
+  {% if metrics.timings %}
+  <div class="card"><h2 style="margin-top:0">Pipeline run time</h2><table class="compact">
+    {% for step, secs in metrics.timings.items %}<tr><td>{{ step }}</td><td class="num">{{ secs|floatformat:0 }} s</td></tr>{% endfor %}
+  </table></div>
+  {% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="{% static 'js/models.js' %}"></script>
+{% endblock %}

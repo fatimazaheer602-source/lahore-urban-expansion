@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{% url 'portal:label_queue' %}">← All points</a></p>
+<h1>{{ point.sample_id }} · {{ year }}</h1>
+<div class="grid2">
+  <div>
+    <div id="label-map" class="map small" data-lat="{{ point.geom.y|stringformat:'.6f' }}" data-lon="{{ point.geom.x|stringformat:'.6f' }}"></div>
+    <p class="muted" style="font-size:.85rem">
+      Red square: the 10 m pixel being labelled. The basemap is today's imagery; for {{ year }} use a dated layer in
+      <a href="https://livingatlas.arcgis.com/wayback/" target="_blank" rel="noopener">Esri Wayback</a> or Google Earth Pro's historical imagery at
+      <span class="mono">{{ point.geom.y|stringformat:'.6f' }}, {{ point.geom.x|stringformat:'.6f' }}</span>.
+    </p>
+  </div>
+  <div class="card">
+    <form method="post">{% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit">Save and go to next</button>
+    </form>
+    {% if show_map_class %}
+      <p class="muted">The map says: <b>{{ map_class }}</b> (shown because you have already labelled this point).</p>
+    {% else %}
+      <p class="muted">The map's class is hidden until you submit, so it cannot influence your answer.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const el = document.getElementById("label-map");
+  const lat = Number(el.dataset.lat), lon = Number(el.dataset.lon);
+  const map = L.map(el).setView([lat, lon], 18);
+  const bases = LULC.baseLayers();
+  bases["Esri World Imagery"].addTo(map);
+  L.control.layers(bases).addTo(map);
+  const dLat = 5 / 111320, dLon = 5 / (111320 * Math.cos((lat * Math.PI) / 180));
+  L.rectangle([[lat - dLat, lon - dLon], [lat + dLat, lon + dLon]], { color: "#e31a1c", weight: 2, fill: false }).addTo(map);
+</script>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Lahore LULC{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Sign in</h1>
+  <form method="post">{% csrf_token %}
+    {{ form.non_field_errors }}
+    <p><label for="id_username">Username</label>{{ form.username }}</p>
+    <p><label for="id_password">Password</label>{{ form.password }}</p>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit">Sign in</button>
+  </form>
+  <p class="muted" style="margin-top:1rem">
+    <a href="{% url 'accounts:password_reset' %}">Forgot your password?</a> · <a href="{% url 'accounts:signup' %}">Create an account</a>
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card narrow">
+  <h1>Create an account</h1>
+  <p class="muted">New accounts have no role. An administrator assigns one (viewer, interpreter, reviewer or administrator) before you can see project data.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Create account</button></form>
+  <p class="muted" style="font-size:.85rem">Passwords need at least 12 characters and must not be a common password. Length matters more than symbols, and you will not be forced to change it on a schedule.</p>
+</div>
+{% endblock %}

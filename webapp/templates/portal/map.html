@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Map · Lahore LULC{% endblock %}
+{% block main_class %}full{% endblock %}
+{% block content %}
+<div class="app" id="map-app"
+     data-hotspots="{% url 'api:hotspots' %}?format=geojson&limit=5000"
+     data-patches="{% url 'api:patches' %}?format=geojson&limit=5000"
+     {% if show_zones %}data-zones="{% url 'api:zones' %}?format=geojson"{% endif %}
+     data-study-area="{% url 'api:study-area' %}"
+     data-pixel="{% url 'api:pixel' %}"
+     data-process="{% url 'api:process-execute' 'change-area' %}"
+     data-wms="{% url 'ogc' 'wms' %}"
+     data-workspace="{{ workspace }}"
+     {% if map_accuracy %}data-accuracy="{{ map_accuracy }}"{% endif %}>
+  <aside class="sidebar">
+    <fieldset class="show-set" id="show-set">
+      <legend>Show</legend>
+      <label><input type="radio" name="show" value="change" checked> Predicted change 2020→2024</label>
+      <label><input type="radio" name="show" value="class2020"> Predicted land cover 2020</label>
+      <label><input type="radio" name="show" value="class2024"> Predicted land cover 2024</label>
+      <label><input type="radio" name="show" value="entropy"> Model uncertainty 2024</label>
+      <label><input type="radio" name="show" value="worldcover"> WorldCover 2021 — reference data, not a prediction</label>
+      <label class="opacity-row">Opacity
+        <input type="range" id="opacity" min="0.1" max="1" step="0.05" value="0.75" aria-label="Opacity of the selected layer">
+      </label>
+    </fieldset>
+
+    <label class="swipe-row"><input type="checkbox" id="swipe-toggle"> Compare 2020 and 2024 (swipe)</label>
+
+    <div class="legend-box" id="legend" aria-live="polite"></div>
+
+    <h2>Also show</h2>
+    <div class="overlay-list">
+      <label><input type="checkbox" id="ov-area" checked> Study area outline</label>
+      <label><input type="checkbox" id="ov-patches"> Change patches (outlines)</label>
+      <p id="patch-status" class="muted hint" hidden></p>
+      <label><input type="checkbox" id="ov-hotspots"> Hotspot grid (1 km)</label>
+      {% if show_zones %}<label><input type="checkbox" id="ov-zones"> My work zones</label>{% endif %}
+    </div>
+    <p id="map-message" class="map-message" role="status" hidden></p>
+
+    <details class="analyse">
+      <summary>Analyse this view</summary>
+      <p class="muted hint">Runs on the server, in PostGIS: predicted area of each change type inside the current map extent.</p>
+      <button id="run-process" class="secondary">Compute change in view</button>
+      <div id="process-result"></div>
+    </details>
+  </aside>
+  <div id="map"></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/map.js' %}"></script>{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card narrow">
+  <h1>Second step</h1>
+  <p class="muted">Enter the 6-digit code from your authenticator app.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Verify</button></form>
+</div>
+{% endblock %}

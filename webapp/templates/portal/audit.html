@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Audit trail</h1>
+<p class="muted">Append-only: the database lets the application add entries but not change or delete them. Only administrators can read it, because it shows who worked where and when.</p>
+<form method="get" style="margin-bottom:1rem">
+  <label for="action">Action</label>
+  <select id="action" name="action" onchange="this.form.submit()" style="max-width:320px">
+    <option value="">All</option>
+    {% for a in actions %}<option value="{{ a }}" {% if a == selected %}selected{% endif %}>{{ a }}</option>{% endfor %}
+  </select>
+</form>
+<table>
+  <tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Why</th><th>Change</th></tr>
+  {% for e in events %}
+  <tr>
+    <td>{{ e.timestamp|date:"Y-m-d H:i:s" }}</td>
+    <td>{{ e.actor_username|default:"anonymous" }}<br><span class="muted mono">{{ e.ip_address|default:"" }}</span></td>
+    <td class="mono">{{ e.action }}</td>
+    <td class="mono">{{ e.target_type }} {{ e.target_id }}</td>
+    <td>{{ e.reason }}</td>
+    <td class="mono" style="font-size:.8rem">
+      {% if e.before %}before: {{ e.before }}<br>{% endif %}
+      {% if e.after %}after: {{ e.after }}<br>{% endif %}
+      {% if e.geom_before %}geometry before: {{ e.geom_before.wkt|truncatechars:60 }}<br>{% endif %}
+      {% if e.geom_after %}geometry after: {{ e.geom_after.wkt|truncatechars:60 }}{% endif %}
+    </td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="6" class="muted">No events.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

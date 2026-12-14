@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Services</h1>
+<p class="muted">This site is a provider of web services: programs call these addresses and get data back, rather than pages for people to read.
+  This page and <a href="{% url 'api:catalogue' %}">/api/v1/</a> act as the registry, so a consumer can find what exists.</p>
+
+<div class="grid2">
+  <div class="card">
+    <h2>Provider</h2>
+    <p>PostGIS stores the features. GeoServer publishes them through OGC standards. Django publishes a REST API and the processes, and guards both.</p>
+  </div>
+  <div class="card">
+    <h2>Consumers</h2>
+    <p>This site's Leaflet map, QGIS (add the WMS or WFS address below), or any script with a token.</p>
+  </div>
+</div>
+
+<h2>OGC services (via GeoServer)</h2>
+<table>
+  <tr><th>Layer</th><th>Who may request it</th><th>WMS (picture)</th><th>WFS (features)</th></tr>
+  {% for l in layers %}
+  <tr>
+    <td class="mono">{{ l.name }}</td>
+    <td>{% if l.access == "public" %}<span class="tag ok">everyone</span>{% else %}<span class="tag">{{ l.access }} and above</span>{% endif %}</td>
+    <td><a class="mono" href="{% url 'ogc' 'wms' %}?service=WMS&version=1.1.1&request=GetMap&layers={{ l.name }}&bbox=73.98,31.24,74.66,31.74&width=512&height=440&srs=EPSG:4326&format=image/png&transparent=true">GetMap</a></td>
+    <td>{% if l.kind == "vector" %}<a class="mono" href="{% url 'ogc' 'wfs' %}?service=WFS&version=2.0.0&request=GetFeature&typeNames={{ l.name }}&outputFormat=application/json&count=10">GetFeature</a>{% else %}<span class="muted">raster</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+<p class="muted">Capabilities: <a class="mono" href="{% url 'ogc' 'wms' %}?service=WMS&request=GetCapabilities">WMS GetCapabilities</a> ·
+  <a class="mono" href="{% url 'ogc' 'wfs' %}?service=WFS&request=GetCapabilities">WFS GetCapabilities</a>.
+  Edits through WFS-T are not offered: changes go through the REST API, where every edit is checked and audited.</p>
+
+<h2>REST resources</h2>
+<table>
+  <tr><th>Resource</th><th>Methods</th><th>Who</th></tr>
+  <tr><td class="mono">/api/v1/hotspots/</td><td>GET</td><td>everyone (aggregated to 1 km)</td></tr>
+  <tr><td class="mono">/api/v1/change-patches/</td><td>GET</td><td>viewer and above</td></tr>
+  <tr><td class="mono">/api/v1/change-patches/&lt;id&gt;/</td><td>GET</td><td>viewer and above</td></tr>
+  <tr><td class="mono">/api/v1/transitions/</td><td>GET</td><td>viewer and above</td></tr>
+  <tr><td class="mono">/api/v1/admin-units/</td><td>GET</td><td>everyone (aggregated by unit)</td></tr>
+  <tr><td class="mono">/api/v1/validation-blocks/</td><td>GET</td><td>viewer and above</td></tr>
+  <tr><td class="mono">/api/v1/zones/&lt;id&gt;/change-patches/</td><td>GET</td><td>viewer and above</td></tr>
+  <tr><td class="mono">/api/v1/zones/&lt;id&gt;/stats/</td><td>GET</td><td>viewer and above</td></tr>
+  <tr><td class="mono">/api/v1/reference-points/</td><td>GET, POST</td><td>GET: viewer (rounded to ~110 m) and above; POST: reviewer</td></tr>
+  <tr><td class="mono">/api/v1/reference-points/&lt;id&gt;/</td><td>GET, PUT, DELETE</td><td>PUT and DELETE: reviewer, with a reason</td></tr>
+  <tr><td class="mono">/api/v1/reference-points/&lt;id&gt;/interpretations/</td><td>GET, POST</td><td>interpreters in their zone; reviewers everywhere</td></tr>
+  <tr><td class="mono">/api/v1/interpretations/&lt;id&gt;/</td><td>GET, PUT, DELETE</td><td>the author; reviewers with a reason</td></tr>
+  <tr><td class="mono">/api/v1/processes/change-area/execution/</td><td>POST</td><td>viewer and above</td></tr>
+  <tr><td class="mono">/api/v1/auth/token/</td><td>POST</td><td>anyone with an account (rate limited)</td></tr>
+</table>
+<p class="muted">Filters follow Lab 5: <span class="mono">?in_bbox=west,south,east,north</span>, <span class="mono">?dist=metres&amp;point=lon,lat</span>,
+  and attribute filters such as <span class="mono">?from_class=crop&amp;to_class=built</span>.
+  Each resource has several representations: add <span class="mono">?format=json</span> for attributes,
+  <span class="mono">?format=geojson</span> for features, or open it in a browser for HTML.</p>
+
+<h2>Processes (the WPS idea)</h2>
+<p>List: <a class="mono" href="{% url 'api:processes' %}">/api/v1/processes/</a> · Describe:
+  <a class="mono" href="{% url 'api:process' 'change-area' %}">/api/v1/processes/change-area/</a> · Execute: POST a GeoJSON polygon to
+  <span class="mono">/api/v1/processes/change-area/execution/</span>. The analysis runs in PostGIS on the server.</p>
+
+<h2>Using it from a script</h2>
+<pre class="card mono">curl -X POST {{ request.scheme }}://{{ request.get_host }}{% url 'api:token' %} -d username=YOU -d password=… -d otp=123456
+curl -H "Authorization: Bearer &lt;token&gt;" "{{ request.scheme }}://{{ request.get_host }}{% url 'api:patches' %}?format=geojson&amp;in_bbox=74.25,31.38,74.35,31.45"</pre>
+{% endblock %}

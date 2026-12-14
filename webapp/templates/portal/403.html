@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card narrow">
+  <h1>Not allowed</h1>
+  {% if is_registered_only %}
+    <p>Your account has no role yet. An administrator must assign one before you can see project data.</p>
+  {% elif signed_in %}
+    <p>Your role does not include this page or action.</p>
+  {% else %}
+    <p>Sign in to continue.</p>
+  {% endif %}
+  <p><a href="{% url 'portal:home' %}">Back to the start page</a></p>
+</div>
+{% endblock %}

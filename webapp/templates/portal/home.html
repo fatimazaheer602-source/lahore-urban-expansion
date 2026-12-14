@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% load static %}
+{% block content %}
+<h1>How much farmland around Lahore became built-up, 2020–2024</h1>
+<p class="muted">Sentinel-2 imagery, an XGBoost land-cover classifier trained on CPU, and a change map compared across two dates.
+  The public view shows change aggregated to 1 km cells. Signed-in team members see the full-resolution maps.</p>
+
+<div class="card">
+  <div id="home-map" class="map small"></div>
+  <div class="legend" style="margin-top:.5rem">
+    <span class="swatch" style="background:#fee5d9"></span>under 2% of the cell converted
+    <span class="swatch" style="background:#fc9272;margin-left:1rem"></span>2–10%
+    <span class="swatch" style="background:#de2d26;margin-left:1rem"></span>over 10%
+  </div>
+  <p class="muted" style="margin:.5rem 0 0">{{ cell_count }} grid cells with cropland-to-built-up change.</p>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h2>For the public</h2>
+    <p>The aggregated grid, the service catalogue, and the published standards-based services (WMS, WFS) for public layers.</p>
+    <a href="{% url 'portal:services' %}">See the services</a>
+  </div>
+  <div class="card">
+    <h2>For the project team</h2>
+    <p>Full-resolution class and change maps, reference-point labelling, review, and the audit trail, by role.</p>
+    {% if user.is_authenticated %}<a href="{% url 'portal:map' %}">Open the map</a>{% else %}<a href="{% url 'accounts:login' %}">Sign in</a>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const map = L.map("home-map").setView(LULC.STUDY_CENTER, LULC.STUDY_ZOOM);
+  LULC.baseLayers().OpenStreetMap.addTo(map);
+  const color = (s) => (s > 0.10 ? "#de2d26" : s > 0.02 ? "#fc9272" : "#fee5d9");
+  LULC.getJSON("{% url 'api:hotspots' %}?format=geojson&limit=5000").then((fc) => {
+    const layer = L.geoJSON(fc, {
+      style: (f) => ({ color: "#999", weight: 0.4, fillColor: color(f.properties.share), fillOpacity: 0.75 }),
+      onEachFeature: (f, l) => l.bindTooltip(`${(f.properties.share * 100).toFixed(1)}% of cell · ${f.properties.converted_ha} ha`),
+    }).addTo(map);
+    if (fc.features.length) map.fitBounds(layer.getBounds());
+  });
+</script>
+{% endblock %}

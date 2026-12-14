@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card narrow">
+  <h1>Set up two-factor authentication</h1>
+  {% if required %}<p class="tag warn">Your role requires this before you can continue.</p>{% endif %}
+  <ol>
+    <li>Open an authenticator app (Google Authenticator, Microsoft Authenticator, Aegis…).</li>
+    <li>Scan this code, or type the key by hand.</li>
+    <li>Enter the 6-digit code it shows.</li>
+  </ol>
+  <div class="qr">{{ qr_svg|safe }}</div>
+  <p class="mono token">{{ secret }}</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Turn on</button></form>
+</div>
+{% endblock %}

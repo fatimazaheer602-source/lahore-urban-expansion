@@ -1,0 +1,53 @@
+# PostGIS + GeoServer + the Django app.
+#   docker compose up -d db geoserver      # just the services, run Django locally
+#   docker compose up -d                   # everything
+# Change every password before showing this to anyone outside your group.
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_PASSWORD: change-me-postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgis/10_roles.sql:/docker-entrypoint-initdb.d/10_roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+
+  geoserver:
+    image: docker.osgeo.org/geoserver:2.26.2
+    environment:
+      GEOSERVER_ADMIN_USER: admin
+      GEOSERVER_ADMIN_PASSWORD: change-me-geoserver-admin
+    ports:
+      - "8080:8080"
+    volumes:
+      - geoserver_data:/opt/geoserver_data
+      - ../data/outputs:/opt/results:ro     # pipeline rasters, read-only
+      - ../data/raw:/opt/raw:ro             # worldcover_2021_grid.tif for the WorldCover layer
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: .
+    env_file: .env
+    environment:
+      DB_HOST: db
+      GEOSERVER_URL: http://geoserver:8080/geoserver
+      RESULTS_DIR: /results
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../data/outputs:/results:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  geoserver_data:
